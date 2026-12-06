@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-12-06-reload-head';
+    window.rmedia_lock_ui_version = '2026-12-06-hide-ts';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -195,6 +195,28 @@
     function hideTorrPromo(body) {
         if (!body || !body.length) return;
 
+        // Клиенту (не админу, не BASIC) адрес своего сервера не показываем: в нём ключ.
+        // Прячем обе ссылки и выбор ссылки — остаются статус и «Тестировать скорость».
+        if (!unlocked && !rmIsBasic()) {
+            try {
+                // «Основная ссылка» остаётся с зелёной точкой (сервер на связи), но без адреса и не нажимается.
+                body.find('[data-name="torrserver_url"]').removeClass('selector')
+                    .find('.settings-param__value, .settings-param__descr').hide();
+                body.find('[data-name="torrserver_url_two"], [data-name="torrserver_use_link"]')
+                    .removeClass('selector').hide();
+                // Пульт уже мог запомнить спрятанные пункты — пересобираем список и ставим фокус на видимый.
+                const focused = body.find('.focus').first();
+                if (!focused.length || !focused.is(':visible') || !focused.hasClass('selector')) {
+                    const first = body.find('.selector:visible').first();
+                    if (first.length && Lampa.Controller && Lampa.Controller.collectionSet) {
+                        body.find('.focus').removeClass('focus');
+                        Lampa.Controller.collectionSet(body);
+                        Lampa.Controller.collectionFocus(first[0], body);
+                    }
+                }
+            } catch (e) {}
+        }
+
         const promoLeafs = body.find('*').filter(function () {
             const el = $(this);
             let own = '';
@@ -225,6 +247,24 @@
                 }
             }
         });
+    }
+
+    // Лампа пишет полный адрес TorrServer в уведомлениях («Нет подключения к сети - https://узел/ключ»).
+    // Ключ в пути — секрет клиента: в уведомлениях заменяем его на «•••».
+    function rmMaskNoty() {
+        try {
+            if (!Lampa.Noty || !Lampa.Noty.show || Lampa.Noty.show.__rmMask) return;
+            const orig = Lampa.Noty.show.bind(Lampa.Noty);
+            const wrapped = function (text) {
+                const args = Array.prototype.slice.call(arguments);
+                if (typeof text === 'string' && !unlocked) {
+                    args[0] = text.replace(/(https?:\/\/[a-z0-9.-]+(?::\d{1,5})?)\/[A-Za-z0-9._~\-\/]{6,}/gi, '$1/•••');
+                }
+                return orig.apply(null, args);
+            };
+            wrapped.__rmMask = true;
+            Lampa.Noty.show = wrapped;
+        } catch (e) {}
     }
 
     function lockNow() {
@@ -3259,6 +3299,7 @@
         rmSyncInit();
         addClientSyncMenu();
         addClientSyncHead();
+        rmMaskNoty();
         addClientPlayerHead();
         setTimeout(addClientReloadHead, 3000);
         bindTvAdminShortcut();
