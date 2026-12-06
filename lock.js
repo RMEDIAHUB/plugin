@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-12-06-ts-url';
+    window.rmedia_lock_ui_version = '2026-12-06-ts-url-2';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -2026,9 +2026,13 @@
             if (cfg.filmix) rmApplySharedKey('filmix', cfg.filmix);
             if (cfg.kinopub) rmApplySharedKey('kinopub', cfg.kinopub);
             if (typeof cfg.ts_plugin === 'string') {
+                // Метка «у клиента есть свой сервер» (по ней витрина снимает замок с «Сервер 4K»):
+                // адрес TS-плагина (TS Area) или полный адрес своего сервера RMEDIAHUB SERVER.
+                // Плагин грузится только для TS Area; полный адрес плагином не бывает.
+                const mark = cfg.ts_plugin || (rmIsTsUrl(cfg.ts_url) ? cfg.ts_url : '');
                 const prev = remoteClean(remoteGet(RM_TS_KEY, ''));
-                if (prev !== cfg.ts_plugin || !rmTsLoaded) rmEnsureTsExtension(cfg.ts_plugin, prev !== cfg.ts_plugin ? prev : '');
-                remoteSet(RM_TS_KEY, cfg.ts_plugin);
+                if (prev !== mark || !rmTsLoaded) rmEnsureTsExtension(cfg.ts_plugin, prev !== cfg.ts_plugin ? prev : '');
+                remoteSet(RM_TS_KEY, mark);
                 rmApplyTorrServer(cfg.ts_plugin);
             }
             if (typeof cfg.ts_url === 'string') rmApplyTorrServerUrl(cfg.ts_url);
