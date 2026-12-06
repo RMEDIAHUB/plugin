@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-11-20-sync-keepid';
+    window.rmedia_lock_ui_version = '2026-12-06-lampa-kbd';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -2168,9 +2168,14 @@
     // ===== ACTIVATION (fail-closed) =====
     let activationBusy = false;
 
-    function activationInput(title, password, done) {
+    function activationInput(title, password, digits, done) {
+        if (typeof digits === 'function') { done = digits; digits = false; }
         try {
-            Lampa.Input.edit({ title: title, value: '', free: true, nosave: true, nomic: true, password: !!password },
+            // Своя клавиатура Лампы (кнопки на экране, листаются пультом): системная клавиатура
+            // телевизора (Samsung и др.) иногда сама закрывается, и человек остаётся без кнопок.
+            const opts = { title: title, value: '', free: true, nosave: true, nomic: true, password: !!password, keyboard: 'lampa' };
+            if (digits) opts.layout = 'nums';
+            Lampa.Input.edit(opts,
                 function (value) { done(String(value || '').trim()); });
         } catch (e) {
             const v = window.prompt(title);
@@ -2272,7 +2277,7 @@
         activationBusy = true;
         hideOverlayForInput();
         // Обычный путь: 8 цифр из админки. Запасной: Client ID (RM-…) + ключ.
-        activationInput('Код активации (8 цифр)', false, function (value) {
+        activationInput('Код активации (8 цифр)', false, true, function (value) {
             value = String(value || '').trim();
             if (!value) { activationBusy = false; restoreOverlayAfterInput(); return; }
             const digits = value.replace(/\D/g, '');
