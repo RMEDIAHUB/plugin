@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-12-06-lampa-kbd';
+    window.rmedia_lock_ui_version = '2026-12-06-ts-url';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -1666,6 +1666,28 @@
     // Адрес TorrServer клиента = адрес TS-плагина без «http://» и «/p»
     // (как при ручной настройке: v29poyj51.tsarea.tv:8880).
     // Пишем в «Основную ссылку» Лампы, только если он ещё не такой.
+    // Свой сервер RMEDIAHUB SERVER: полный адрес с протоколом и путём (https://узел/ключ).
+    // Путь — секрет клиента: адрес не пишем в журналы и не показываем в сообщениях.
+    const RM_TSURL_KEY = 'rmedia_ts_url';
+    function rmIsTsUrl(v) {
+        return typeof v === 'string' && v.length <= 300 &&
+            /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~\-\/]*)?$/i.test(v) && !/\/$/.test(v);
+    }
+    function rmApplyTorrServerUrl(url) {
+        try {
+            const prev = remoteClean(remoteGet(RM_TSURL_KEY, ''));
+            if (url && rmIsTsUrl(url)) {
+                // Пишем ровно как в админке: без http:// впереди, без обрезки пути.
+                if (String(Lampa.Storage.get('torrserver_url', '')) !== url) Lampa.Storage.set('torrserver_url', url);
+                if (String(Lampa.Storage.get('torrserver_use_link', 'one')) !== 'one') Lampa.Storage.set('torrserver_use_link', 'one');
+                if (prev !== url) remoteSet(RM_TSURL_KEY, url);
+            } else if (!url && prev) {
+                // Адрес убрали в админке — убираем его и из Лампы (если его не заменили руками).
+                if (String(Lampa.Storage.get('torrserver_url', '')) === prev) Lampa.Storage.set('torrserver_url', '');
+                remoteSet(RM_TSURL_KEY, '');
+            }
+        } catch (e) {}
+    }
     function rmApplyTorrServer(tsPlugin) {
         const m = /^http:\/\/([a-z0-9.-]+(:\d{1,5})?)\/p$/.exec(tsPlugin || '');
         if (!m) return;
@@ -1938,8 +1960,9 @@
     function rmApplyTorrServerPair(ts) {
         if (!ts || typeof ts !== 'object') return;
         const ok = /^[a-z0-9.-]+(:\d{1,5})?$/i;
+        const okMain = function (v) { return ok.test(v) || rmIsTsUrl(v); };
         try {
-            if (ts.main && ok.test(ts.main) && String(Lampa.Storage.get('torrserver_url', '')) !== ts.main) Lampa.Storage.set('torrserver_url', ts.main);
+            if (ts.main && okMain(ts.main) && String(Lampa.Storage.get('torrserver_url', '')) !== ts.main) Lampa.Storage.set('torrserver_url', ts.main);
             if (typeof ts.extra === 'string' && (ts.extra === '' || ok.test(ts.extra)) &&
                 String(Lampa.Storage.get('torrserver_url_two', '')) !== ts.extra) Lampa.Storage.set('torrserver_url_two', ts.extra);
             if (ts.main && String(Lampa.Storage.get('torrserver_use_link', 'one')) !== 'one') Lampa.Storage.set('torrserver_use_link', 'one');
@@ -1991,7 +2014,8 @@
             if (cfg.torrserver) {
                 // BASIC + свой сервер: свой — основной, общий BASIC — запасной (дополнительная ссылка).
                 // Раньше общий сервер каждую минуту на миг перезаписывал основной.
-                const own = /^http:\/\/([a-z0-9.-]+(:\d{1,5})?)\/p$/i.exec(typeof cfg.ts_plugin === 'string' ? cfg.ts_plugin : '');
+                let own = /^http:\/\/([a-z0-9.-]+(:\d{1,5})?)\/p$/i.exec(typeof cfg.ts_plugin === 'string' ? cfg.ts_plugin : '');
+                if (!own && rmIsTsUrl(cfg.ts_url)) own = [cfg.ts_url, cfg.ts_url];
                 if (own) {
                     const shared = cfg.torrserver.main && cfg.torrserver.main !== own[1] ? cfg.torrserver.main : (cfg.torrserver.extra || '');
                     rmApplyTorrServerPair({ main: own[1], extra: shared });
@@ -2007,6 +2031,7 @@
                 remoteSet(RM_TS_KEY, cfg.ts_plugin);
                 rmApplyTorrServer(cfg.ts_plugin);
             }
+            if (typeof cfg.ts_url === 'string') rmApplyTorrServerUrl(cfg.ts_url);
             if (typeof cfg.iptv_playlist === 'string') {
                 rmApplyIptv(cfg.iptv_playlist);
                 rmtvSetEnabled(!!cfg.iptv_playlist);
