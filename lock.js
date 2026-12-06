@@ -1144,6 +1144,45 @@
     }
     // ===== /Плеер =====
 
+    // ===== Кнопка «Перезагрузка» вверху =====
+    // Раньше её давал плагин TS Area. У клиентов со своим сервером (и у кого TS Area нет)
+    // её не было — ставим свою. Если чужая кнопка перезагрузки есть — свою не показываем.
+    function rmOtherReloadHead() {
+        let found = false;
+        try {
+            $('.head__action').each(function () {
+                const el = $(this);
+                if (el.attr('data-rmedia-reload-head') === '1') return;
+                const f = [el.attr('class') || '', el.attr('title') || '', el.attr('data-action') || ''].join(' ').toLowerCase();
+                if (/reload|refresh|перезагр|обнов/.test(f)) found = true;
+            });
+        } catch (e) {}
+        return found;
+    }
+
+    function addClientReloadHead() {
+        if (!window.Lampa || !Lampa.Head || typeof Lampa.Head.addIcon !== 'function') return;
+        let mine = null;
+        try { mine = $('.head__action[data-rmedia-reload-head="1"]'); } catch (e) { return; }
+        // Плагин TS Area подгружен — у него своя кнопка перезагрузки.
+        let tsArea = false;
+        try { tsArea = /^http:\/\/[a-z0-9.-]+(:\d{1,5})?\/p$/.test(String(remoteClean(remoteGet(RM_TS_KEY, '')) || '')); } catch (e) {}
+        const other = tsArea || rmOtherReloadHead();
+        if (mine.length) { if (other) mine.remove(); return; }
+        if (other) return;
+        const icon = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a8 8 0 0 1 6.9 3.95V5h2v6.5h-6.5v-2h3.2A6 6 0 1 0 18 12h2a8 8 0 1 1-8-8Z"/></svg>';
+        const item = Lampa.Head.addIcon(icon, function () {
+            try { Lampa.Noty.show('Перезагрузка…'); } catch (e) {}
+            setTimeout(function () { window.location.reload(); }, 300);
+        });
+        if (item && item.attr) {
+            item.attr('data-rmedia-sync-head', '1'); // не прятать вместе с консолью
+            item.attr('data-rmedia-reload-head', '1');
+            item.attr('title', 'Перезагрузка');
+        }
+    }
+    // ===== /Перезагрузка =====
+
     function bindTvAdminShortcut() {
         // v11.9: глобальный секрет по стрелкам отключён.
         // На ТВ админ-вход теперь через ДОЛГОЕ нажатие OK
@@ -3221,6 +3260,7 @@
         addClientSyncMenu();
         addClientSyncHead();
         addClientPlayerHead();
+        setTimeout(addClientReloadHead, 3000);
         bindTvAdminShortcut();
         watchSettings();
         hideRestrictedUI();
@@ -3239,6 +3279,7 @@
         setInterval(function () {
             addClientSyncMenu();
             addClientSyncHead();
+            addClientReloadHead();
             hideRestrictedUI();
             hideClientHeadExtras();
             hideKinoPubMenu();
