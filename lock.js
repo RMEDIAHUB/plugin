@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-12-06-hide-ts';
+    window.rmedia_lock_ui_version = '2026-12-19-devid';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -1485,15 +1485,47 @@
     function remoteClientId(){ return remoteClean(remoteGet(REMOTE_ID_KEY,'не задано')); }
     function remoteClientKey(){ return remoteClean(remoteGet(REMOTE_KEY_KEY,'не задано')); }
 
-    function makeInstallId() {
-        let id = remoteClean(remoteGet(REMOTE_INSTALL_ID_KEY, ''));
-        if (id) return id;
+    // ID установки: по нему админка считает устройства. Раньше жил только в памяти Лампы —
+    // когда она переполнена или очищена, ID терялся и устройство считалось новым («дубль»).
+    // Теперь храним в трёх местах (память Лампы, localStorage, cookie) и берём первый найденный.
+    // Любой прежний ID годится (у старых версий мог быть другой вид) — лишь бы не пустой и без пробелов.
+    const RM_ID_RE = /^[A-Za-z0-9_.:-]{6,128}$/;
+    let rmInstallIdCache = '';
 
+    function rmIdCookieGet() {
         try {
-            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-                id = 'DEV-' + window.crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
-            }
-        } catch(e) {}
+            const m = /(?:^|;\s*)rmedia_iid=([A-Za-z0-9_.:-]{6,128})/.exec(document.cookie || '');
+            return m ? m[1] : '';
+        } catch (e) { return ''; }
+    }
+
+    function rmIdCookieSet(id) {
+        try { document.cookie = 'rmedia_iid=' + id + '; max-age=' + (3650 * 86400) + '; path=/; SameSite=Lax'; } catch (e) {}
+    }
+
+    function rmIdSaveAll(id) {
+        remoteSet(REMOTE_INSTALL_ID_KEY, id);
+        try { if (localStorage.getItem(REMOTE_INSTALL_ID_KEY) !== id) localStorage.setItem(REMOTE_INSTALL_ID_KEY, id); } catch (e) {}
+        if (rmIdCookieGet() !== id) rmIdCookieSet(id);
+    }
+
+    function makeInstallId() {
+        if (rmInstallIdCache) return rmInstallIdCache;
+        let id = '';
+        const found = [remoteClean(remoteGet(REMOTE_INSTALL_ID_KEY, ''))];
+        try { found.push(remoteClean(localStorage.getItem(REMOTE_INSTALL_ID_KEY))); } catch (e) {}
+        found.push(rmIdCookieGet());
+        for (let i = 0; i < found.length; i++) {
+            if (RM_ID_RE.test(found[i] || '')) { id = found[i]; break; }
+        }
+
+        if (!id) {
+            try {
+                if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                    id = 'DEV-' + window.crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
+                }
+            } catch(e) {}
+        }
 
         if (!id) {
             const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1504,7 +1536,8 @@
             id = 'DEV-' + s;
         }
 
-        remoteSet(REMOTE_INSTALL_ID_KEY, id);
+        rmIdSaveAll(id);
+        rmInstallIdCache = id;
         return id;
     }
 
