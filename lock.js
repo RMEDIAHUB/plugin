@@ -29,7 +29,7 @@
     let rmReleaseKeep = false;
     try { rmReleaseKeep = /[?#&]rmkeep=1/.test(String(location.href || '')) || sessionStorage.getItem('rmedia_release_keep') === '1'; } catch (e) {}
     try { if (rmReleaseKeep) sessionStorage.setItem('rmedia_release_keep', '1'); } catch (e) {}
-    window.rmedia_lock_ui_version = '2026-12-19-devid';
+    window.rmedia_lock_ui_version = '2026-12-28-sync-noplay';
 
     const PIN_KEY = 'rmedia_lock_pin';
     const MENU_PIN_KEY = 'rmedia_menu_pin';
@@ -3261,6 +3261,10 @@
         if (!remoteClientId() || !remoteClientKey()) return;
         if (!remoteData || remoteData.status !== 'active') return;
         if (rmSyncCubActive()) { rmSyncStat.answer = 'через CUB'; return; }
+        // Пока идёт фильм — не трогаем: Лампа каждые несколько секунд пишет отметку «где остановился»,
+        // а запись чужих данных и отправка на сервер во время просмотра мешают плееру (на ТВ — до вылета).
+        // Сверка пройдёт через 3 с после закрытия плеера.
+        if (rmSyncPlaying()) { rmSyncStat.answer = 'пауза: идёт фильм'; return; }
         rmSyncBusy = true; rmSyncLastAt = Date.now();
         try {
             let base = rmSyncReadBase();
@@ -3292,7 +3296,11 @@
             rmSyncBusy = false; rmSyncStat.at = Date.now();
         }
     }
+    function rmSyncPlaying() {
+        try { return !!(Lampa.Player && typeof Lampa.Player.opened === 'function' && Lampa.Player.opened()); } catch (e) { return false; }
+    }
     function rmSyncSoon(ms) {
+        if (rmSyncPlaying()) return;
         if (rmSyncSoonTimer) return;
         rmSyncSoonTimer = setTimeout(function () { rmSyncSoonTimer = null; rmSyncRun(); }, ms || RM_SYNC_SOON_MS);
     }
@@ -3307,7 +3315,7 @@
             });
         } catch (e) {}
         try {
-            Lampa.Player.listener.follow('destroy', function () { rmSyncSoon(3000); });
+            Lampa.Player.listener.follow('destroy', function () { setTimeout(rmSyncRun, 3000); });
         } catch (e) {}
         setTimeout(rmSyncRun, 5000);
         setInterval(function () { if (Date.now() - rmSyncLastAt >= RM_SYNC_EVERY_MS - 1000) rmSyncRun(); }, 30 * 1000);
